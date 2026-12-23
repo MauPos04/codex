@@ -3465,6 +3465,7 @@ dependencies = [
  "codex-windows-sandbox-test-support",
  "ctor 0.6.3",
  "dirs",
+ "file-id",
  "futures",
  "h2",
  "http 1.4.0",

@@ -1042,7 +1042,30 @@ fn file_metadata(metadata: std::fs::Metadata, is_symlink: bool) -> FileMetadata 
     }
 }
 
+/// Returns whether both paths resolve to the same existing file.
+///
+/// Compares file identity (device and inode on Unix, volume serial number and
+/// file ID on Windows), so hard links, symlinks, `.` components, and paths that
+/// differ only by case on case-insensitive filesystems are all detected. A
+/// missing destination is not the same file.
+fn is_same_file(source: &Path, target: &Path) -> io::Result<bool> {
+    let source_id = file_id::get_file_id(source)?;
+    match file_id::get_file_id(target) {
+        Ok(target_id) => Ok(source_id == target_id),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(err),
+    }
+}
+
 fn copy_file(source: &Path, target: &Path) -> io::Result<()> {
+    // std::fs::copy opens the destination for writing, which truncates it. When
+    // both paths name the same file, that silently empties the source.
+    if is_same_file(source, target)? {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "fs/copy cannot copy a file onto itself",
+        ));
+    }
     // std::fs::copy can wait indefinitely for a FIFO reader. Reject existing
     // pipes, including symlink targets. A concurrent path swap can still race this check.
     #[cfg(unix)]
@@ -1429,3 +1452,7 @@ mod walk_tests {
         Ok(())
     }
 }
+
+#[cfg(all(test, any(unix, windows)))]
+#[path = "local_file_system_copy_tests.rs"]
+mod copy_tests;
